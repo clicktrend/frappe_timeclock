@@ -11,7 +11,7 @@ UNDO_WINDOW_SECONDS = 30
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
-def device_login(key: str, pending: int = 0):
+def device_login(key: str, pending: int | None = None):
 	"""Sign a terminal in with its own key. `pending` lets a locked one say how
 	many punches still wait on it."""
 	return device_access.sign_in(key, pending)

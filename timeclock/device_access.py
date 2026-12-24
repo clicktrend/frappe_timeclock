@@ -231,7 +231,7 @@ def _active_device(key_id: str) -> str | None:
 	return frappe.db.get_value("Timeclock Device", {"key_id": key_id, "locked": 0}, "name")
 
 
-def sign_in(key: str, pending: int = 0) -> dict:
+def sign_in(key: str, pending: int | None = None) -> dict:
 	address = getattr(frappe.local, "request_ip", None) or "local"
 	if throttle.current("key_fail", address) >= throttle.KEY_LIMIT:
 		frappe.throw(_("Too many attempts. Please try again later."), frappe.TooManyRequestsError)
