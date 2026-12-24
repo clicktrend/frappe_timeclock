@@ -193,7 +193,7 @@ class TestDeviceHttp(IntegrationTestCase):
 		again = Tablet()
 		again.get(f"/kiosk?device={BACK}&token={SHARED_TOKEN}")
 		self.assertRefused(again.get(METHOD + "get_kiosk_config"))
-		self.assertEqual(self._punch(tablet).status_code, 200)
+		self.assertEqual(tablet.get(METHOD + "get_kiosk_config").status_code, 200)
 
 	def test_changed_shared_token_ends_running_shared_sessions(self):
 		old = Tablet()
