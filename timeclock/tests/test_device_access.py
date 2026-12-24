@@ -416,7 +416,7 @@ class TestUndo(DeviceTestCase):
 		return frappe.get_doc("Shift Type", name)
 
 	def _day_with_attendance(self):
-		"""Yesterday 08:00–12:00 and a mistaken OUT at 16:00, already evaluated."""
+		"""Yesterday 08:00 to 12:00 and a mistaken OUT at 16:00, already evaluated."""
 		shift = self._shift()
 		day = frappe.utils.get_datetime(frappe.utils.add_days(frappe.utils.nowdate(), -1))
 		names = []

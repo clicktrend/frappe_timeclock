@@ -43,6 +43,9 @@ before_tests = "timeclock.tests.utils.before_tests"
 # /kiosk-sw.js — lets the kiosk page start without a network (see kiosk_sw.py)
 page_renderer = ["timeclock.kiosk_sw.KioskServiceWorker"]
 
+# Terminals signed in with their own key: is it still valid, and is this the kiosk?
+before_request = ["timeclock.device_access.guard_request"]
+
 # Timeclock Queued Punch points at the attendance a late offline punch ran into, so
 # HR finds it — that pointer must not stop HR from deleting the attendance.
 ignore_links_on_delete = ["Timeclock Queued Punch"]

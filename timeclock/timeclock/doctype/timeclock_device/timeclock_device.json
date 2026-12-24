@@ -11,6 +11,18 @@
   "column_break_status",
   "app_version",
   "outdated",
+  "section_access",
+  "access",
+  "key_issued_on",
+  "key_first_used",
+  "column_break_access",
+  "own_key_only",
+  "locked",
+  "locked_from",
+  "locked_until",
+  "last_refused",
+  "key_id",
+  "key_hash",
   "section_sync",
   "last_seen",
   "offline_since",
@@ -30,8 +42,8 @@
    "reqd": 1,
    "unique": 1,
    "in_list_view": 1,
-   "read_only": 1,
-   "description": "From the kiosk start URL (?device=...). Registered automatically on the first heartbeat."
+   "description": "Letters, digits, dot, dash and underscore. Terminals using shared access register themselves under the name in their start URL (?device=...).",
+   "set_only_once": 1
   },
   {
    "fieldname": "label",
@@ -67,6 +79,98 @@
    "label": "Outdated",
    "read_only": 1,
    "description": "The kiosk runs an older build than the server ships. It reloads itself when idle."
+  },
+  {
+   "fieldname": "section_access",
+   "fieldtype": "Section Break",
+   "label": "Access"
+  },
+  {
+   "default": "No Own Key",
+   "fieldname": "access",
+   "fieldtype": "Select",
+   "label": "Access",
+   "options": "No Own Key\nKey Not Used Yet\nOwn Key\nLocked",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Shared access can be switched off in Timeclock Settings once every device shows 'Own Key'."
+  },
+  {
+   "fieldname": "key_issued_on",
+   "fieldtype": "Datetime",
+   "label": "Key Created On",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "key_first_used",
+   "fieldtype": "Datetime",
+   "label": "Key First Used",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "column_break_access",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "fieldname": "own_key_only",
+   "fieldtype": "Check",
+   "label": "Refused Through Shared Access",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Set once the device has used its own key: nobody can punch under its name through shared access any more."
+  },
+  {
+   "default": "0",
+   "fieldname": "locked",
+   "fieldtype": "Check",
+   "label": "Locked",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "locked_from",
+   "fieldtype": "Datetime",
+   "label": "Locked From",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Punches taken offline between these two times are held for review."
+  },
+  {
+   "fieldname": "locked_until",
+   "fieldtype": "Datetime",
+   "label": "Locked Until",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "last_refused",
+   "fieldtype": "Datetime",
+   "label": "Last Refused Contact",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "The locked device tried to connect. Punches still waiting on it are kept there until it is unlocked."
+  },
+  {
+   "fieldname": "key_id",
+   "fieldtype": "Data",
+   "label": "Key ID",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "key_hash",
+   "fieldtype": "Data",
+   "label": "Key Hash",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
   },
   {
    "fieldname": "section_sync",
@@ -132,7 +236,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-11-10 12:00:00.000000",
+ "modified": "2026-12-24 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Timeclock",
  "name": "Timeclock Device",
@@ -160,7 +264,8 @@
    "report": 1,
    "role": "HR Manager",
    "share": 1,
-   "write": 1
+   "write": 1,
+   "create": 1
   },
   {
    "read": 1,
