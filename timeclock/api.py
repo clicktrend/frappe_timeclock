@@ -25,6 +25,7 @@ def get_kiosk_config(device_id: str | None = None):
 	# non-zero defaults for never-saved Singles are seeded in install.setup()
 	return {
 		"show_camera_preview": bool(settings.show_camera_preview),
+		"show_presence": bool(settings.get("show_presence")),
 		"play_sounds": bool(settings.play_sounds),
 		"language": settings.get("kiosk_language") or "de",
 		# site-timezone wall clock — the kiosk display syncs to this so the big
