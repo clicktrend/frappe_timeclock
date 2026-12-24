@@ -35,7 +35,9 @@ class DeviceTestCase(IntegrationTestCase):
 
 	def setUp(self):
 		frappe.set_user("Administrator")
-		self._settings(kiosk_autologin_user=make_kiosk_user(), allow_shared_access=1, show_presence=1)
+		self._settings(
+			kiosk_autologin_user=make_kiosk_user(), allow_shared_access=1, show_presence=1, offline_enabled=1
+		)
 		for device in (FRONT, BACK):
 			frappe.db.delete("Timeclock Device", {"name": device})
 			make_device(device)
@@ -45,6 +47,7 @@ class DeviceTestCase(IntegrationTestCase):
 			throttle.reset("pin_fail", emp.name)
 			throttle.reset("pin_fail_long", emp.name)
 			frappe.db.delete("Employee Checkin", {"employee": emp.name})
+			frappe.db.delete("Attendance", {"employee": emp.name})
 
 	def _settings(self, **values):
 		for field, value in values.items():

@@ -51,4 +51,4 @@ def _try_token_login(token: str):
 		return
 	user = device_access.kiosk_user()
 	if user and device_access.shared_access_allowed():
-		frappe.local.login_manager.login_as(user)
+		device_access.log_in(user)

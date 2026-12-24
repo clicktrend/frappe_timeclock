@@ -101,6 +101,10 @@ class TestDeviceHttp(IntegrationTestCase):
 		frappe.cache.delete_keys("timeclock_")
 		frappe.db.commit()
 
+	def assertRefused(self, answer, what=None):
+		# 401 while the browser still sends the cookie of the ended session, 403 afterwards
+		self.assertIn(answer.status_code, (401, 403), what)
+
 	def _signed_in(self, device):
 		tablet = Tablet()
 		self.assertEqual(tablet.sign_in(self.keys[device]).status_code, 200)
@@ -130,14 +134,14 @@ class TestDeviceHttp(IntegrationTestCase):
 			"/api/v2/document/Employee",
 			"/api/method/frappe.client.get_list?doctype=Employee",
 		):
-			self.assertEqual(front.get(path).status_code, 403, path)
+			self.assertRefused(front.get(path), path)
 		for method, data in (
 			("undo_punch", {"checkin": name}),
 			("heartbeat", {}),
 			("sync_offline_punches", {"punches": []}),
 		):
-			self.assertEqual(front.post(method, **data).status_code, 403, method)
-		self.assertEqual(self._punch(front, "OUT").status_code, 403)
+			self.assertRefused(front.post(method, **data), method)
+		self.assertRefused(self._punch(front, "OUT"))
 		refused = front.sign_in(self.keys[FRONT], pending=7)
 		self.assertEqual((refused.status_code, refused.json["exc_type"]), (403, "DeviceRefused"))
 		self.assertEqual(frappe.db.get_value("Timeclock Device", FRONT, "pending_punches"), 7)
@@ -148,7 +152,7 @@ class TestDeviceHttp(IntegrationTestCase):
 		front = self._signed_in(FRONT)
 		new = key_from(api.issue_device_key(FRONT))
 		frappe.db.commit()
-		self.assertEqual(front.get(METHOD + "get_kiosk_config").status_code, 403)
+		self.assertRefused(front.get(METHOD + "get_kiosk_config"))
 		self.assertEqual(front.sign_in(self.keys[FRONT]).status_code, 403)
 		self.assertEqual(front.sign_in(new).status_code, 200)
 		self.assertEqual(self._punch(front).status_code, 200)
@@ -164,7 +168,7 @@ class TestDeviceHttp(IntegrationTestCase):
 			"/?cmd=frappe.auth.get_logged_user",
 			"/me",
 		):
-			self.assertEqual(front.get(path).status_code, 403, path)
+			self.assertRefused(front.get(path), path)
 
 	def test_moving_an_old_terminal_over(self):
 		tablet = Tablet()
@@ -185,10 +189,10 @@ class TestDeviceHttp(IntegrationTestCase):
 		settings.allow_shared_access = 0
 		settings.save()
 		frappe.db.commit()
-		self.assertEqual(left_behind.get(METHOD + "get_kiosk_config").status_code, 403)
+		self.assertRefused(left_behind.get(METHOD + "get_kiosk_config"))
 		again = Tablet()
 		again.get(f"/kiosk?device={BACK}&token={SHARED_TOKEN}")
-		self.assertEqual(again.get(METHOD + "get_kiosk_config").status_code, 403)
+		self.assertRefused(again.get(METHOD + "get_kiosk_config"))
 		self.assertEqual(self._punch(tablet).status_code, 200)
 
 	def test_changed_shared_token_ends_running_shared_sessions(self):
@@ -201,7 +205,7 @@ class TestDeviceHttp(IntegrationTestCase):
 		settings.save()
 		frappe.db.commit()
 		try:
-			self.assertEqual(old.get(METHOD + "get_kiosk_config").status_code, 403)
+			self.assertRefused(old.get(METHOD + "get_kiosk_config"))
 			self.assertEqual(device.get(METHOD + "get_kiosk_config").status_code, 200)
 		finally:
 			self._settings(kiosk_autologin_token=SHARED_TOKEN)
@@ -215,6 +219,13 @@ class TestDeviceHttp(IntegrationTestCase):
 		name = self._punch(tablet, device_id=BACK).json["message"]["name"]
 		self.assertEqual(frappe.db.get_value("Employee Checkin", name, "device_id"), FRONT)
 
+	def test_shared_token_signs_in_again_after_the_session_expired(self):
+		tablet = Tablet()
+		tablet.get(f"/kiosk?token={SHARED_TOKEN}")
+		frappe.sessions.clear_sessions(make_kiosk_user(), force=True)
+		tablet.get(f"/kiosk?token={SHARED_TOKEN}")
+		self.assertEqual(tablet.get(METHOD + "get_kiosk_config").status_code, 200)
+
 	def test_guessing_keys_is_slowed_down(self):
 		tablet = Tablet()
 		codes = {tablet.sign_in(f"{i:010x}.{'0' * 40}").status_code for i in range(25)}
@@ -223,7 +234,7 @@ class TestDeviceHttp(IntegrationTestCase):
 	def test_guest_gets_the_page_but_no_data(self):
 		tablet = Tablet()
 		self.assertEqual(tablet.get("/kiosk").status_code, 200)
-		self.assertEqual(tablet.get(METHOD + "get_kiosk_employees").status_code, 403)
+		self.assertRefused(tablet.get(METHOD + "get_kiosk_employees"))
 
 	def test_punches_are_not_accepted_as_get(self):
 		front = self._signed_in(FRONT)

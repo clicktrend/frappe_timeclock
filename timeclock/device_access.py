@@ -250,7 +250,7 @@ def sign_in(key: str, pending: int = 0) -> dict:
 	if frappe.session.user == user:
 		# the tablet's previous session (shared access, or an older key) ends here
 		delete_session(frappe.session.sid, user=user, reason="Signed in with a device key")
-	frappe.local.login_manager.login_as(user)
+	log_in(user)
 	frappe.session.data[SESSION_KEY] = device.key_id
 	frappe.local.session_obj.update(force=True)
 	if not device.key_first_used:
@@ -258,6 +258,13 @@ def sign_in(key: str, pending: int = 0) -> dict:
 	for extra in ("home_page", "full_name", "redirect_to"):
 		frappe.local.response.pop(extra, None)
 	return {"csrf_token": frappe.sessions.get_csrf_token()}
+
+
+def log_in(user: str):
+	frappe.local.login_manager.login_as(user)
+	# if the request came with the cookie of a session that is gone, frappe has already
+	# queued "delete the sid cookie" — that would throw the new session away as well
+	frappe.local.cookie_manager.to_delete.clear()
 
 
 def _record_refusal(device: str, pending: int | None = None):

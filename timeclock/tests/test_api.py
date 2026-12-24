@@ -111,6 +111,7 @@ class TestTimeclockApi(IntegrationTestCase):
 		self.assertNotIn(self.emp_disabled.name, names)
 
 	def test_grid_suggests_direction_from_last_log(self):
+		frappe.db.set_single_value("Timeclock Settings", "show_presence", 1)
 		self._punch(log_type="IN")
 		entry = next(e for e in api.get_kiosk_employees() if e["name"] == self.emp.name)
 		self.assertEqual(entry["last_log_type"], "IN")
