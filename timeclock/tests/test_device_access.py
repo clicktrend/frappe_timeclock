@@ -347,6 +347,14 @@ class TestAnswers(DeviceTestCase):
 		self.assertEqual(self._entry()["last_log_type"], "IN")
 		self.assertTrue(self._entry()["last_time"])
 
+	def test_config_tells_the_page_to_hide_presence(self):
+		self._settings(show_presence=0)
+		self.assertIs(api.get_kiosk_config().get("show_presence"), False)
+
+	def test_config_tells_the_page_to_show_presence(self):
+		self._settings(show_presence=1)
+		self.assertIs(api.get_kiosk_config().get("show_presence"), True)
+
 	def test_badge_hash_only_for_offline_mode(self):
 		self._settings(offline_enabled=0)
 		self.assertNotIn("badge_hash", self._entry())
