@@ -1,7 +1,18 @@
 <template>
 	<div class="flex h-screen flex-col bg-[#0f1115] text-zinc-100">
+		<!-- The server does not accept this terminal (locked, or its key was renewed) -->
+		<main v-if="denied" class="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
+			<div class="font-mono text-[5rem] font-semibold leading-none text-zinc-500">{{ clock }}</div>
+			<div class="mt-8 text-6xl" aria-hidden="true">🔒</div>
+			<div class="text-2xl font-semibold text-amber-400">{{ t("denied_title") }}</div>
+			<div class="max-w-xl text-lg text-zinc-400">{{ t("denied_hint") }}</div>
+			<div v-if="queue.length" class="mt-4 max-w-xl rounded-2xl bg-amber-500/15 px-6 py-3 text-lg text-amber-200 ring-1 ring-amber-500/30">
+				{{ t("denied_queue").replace("{n}", queue.length) }}
+			</div>
+		</main>
+
 		<!-- Screen: home — clock-first idle like commercial terminals, badge scan active -->
-		<main v-if="screen === 'home'" class="flex flex-1 flex-col items-center justify-center gap-2 p-6">
+		<main v-else-if="screen === 'home'" class="flex flex-1 flex-col items-center justify-center gap-2 p-6">
 			<div class="font-mono text-[7rem] font-semibold leading-none tracking-tight sm:text-[9rem]">
 				{{ clock }}
 			</div>
@@ -95,12 +106,12 @@
 								{{ initials(emp.employee_name) }}
 							</span>
 							<span
-								v-if="emp.last_log_type === 'IN'"
+								v-if="showPresence && emp.last_log_type === 'IN'"
 								class="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-emerald-500 ring-2 ring-zinc-900"
 							></span>
 						</span>
 						<span class="px-2 text-center text-base font-medium leading-tight text-zinc-100">{{ emp.employee_name }}</span>
-						<span v-if="emp.last_log_type === 'IN'" class="text-xs text-emerald-400">{{ t("since") }} {{ sinceLabel(emp.last_time) }}</span>
+						<span v-if="showPresence && emp.last_log_type === 'IN'" class="text-xs text-emerald-400">{{ t("since") }} {{ sinceLabel(emp.last_time) }}</span>
 						<span v-else class="text-xs text-transparent">·</span>
 					</button>
 				</div>
@@ -215,6 +226,7 @@ import { createResource } from "frappe-ui"
 import QrScanner from "qr-scanner"
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue"
 
+import { CLAIMED_DEVICE, KEY, isRefusal, needsLogin, needsSignIn, refusedToken } from "./access.js"
 import { LOCALES, MESSAGES } from "./i18n.js"
 import {
 	BUILD,
@@ -233,7 +245,6 @@ import {
 } from "./offline.js"
 import { playPunchSound, unlockSound } from "./sound.js"
 
-const DEVICE_ID = new URLSearchParams(window.location.search).get("device") || "kiosk"
 const CONFIRM_SECONDS = 5
 const SCAN_COOLDOWN_MS = 4000
 const IDLE_BACK_MS = 45_000
@@ -259,6 +270,7 @@ const cachedConfig = ref(loadConfig())
 const cachedEmployees = ref(loadEmployees())
 const config = computed(() => kioskConfig.data || cachedConfig.value)
 const showPreview = computed(() => Boolean(config.value?.show_camera_preview))
+const showPresence = computed(() => Boolean(config.value?.show_presence))
 const soundsEnabled = computed(() => Boolean(config.value?.play_sounds))
 
 const lang = computed(() => (config.value?.language === "en" ? "en" : "de"))
@@ -395,12 +407,12 @@ async function enqueueBadge(code) {
 
 let syncing = false
 async function syncQueue() {
-	if (syncing || offline.value || !queue.value.length) return
+	if (syncing || offline.value || denied.value || !queue.value.length) return
 	syncing = true
 	try {
 		const batch = queue.value.slice(0, SYNC_BATCH)
-		const results = await syncPunches.submit({ device_id: DEVICE_ID, punches: batch })
-		// booked or held in quarantine: either way the server owns it now. "Error"
+		const results = await call(syncPunches, { punches: batch })
+		// received — booked or held in quarantine: the server owns it now. "Error"
 		// stays on the device and goes out again with the next sync.
 		const done = new Set((results || []).filter((r) => r.status !== "Error").map((r) => r.client_uuid))
 		setQueue(queue.value.filter((punch) => !done.has(punch.client_uuid)))
@@ -414,10 +426,9 @@ async function syncQueue() {
 }
 
 async function sendHeartbeat() {
-	if (offline.value) return
+	if (offline.value || denied.value) return
 	try {
-		const reply = await heartbeatResource.submit({
-			device_id: DEVICE_ID,
+		const reply = await call(heartbeatResource, {
 			version: pageVersion,
 			build: BUILD,
 			pending: queue.value.length,
@@ -460,11 +471,10 @@ async function submit() {
 			return
 		}
 		showResult(
-			await punch.submit({
+			await call(punch, {
 				employee: selected.value.name,
 				log_type: direction.value,
 				pin: pin.value,
-				device_id: DEVICE_ID,
 			})
 		)
 	} catch (err) {
@@ -560,7 +570,7 @@ async function onScan(scanResult) {
 			return
 		}
 		try {
-			showResult(await punchBadge.submit({ badge_id: code, device_id: DEVICE_ID }))
+			showResult(await call(punchBadge, { badge_id: code }))
 		} catch (err) {
 			if (!(isTransportError(err) && canPunchOffline.value)) throw err
 			goOffline()
@@ -609,7 +619,7 @@ async function doUndo() {
 		if (result.value.offline) {
 			setQueue(queue.value.filter((punch) => punch.client_uuid !== result.value.client_uuid))
 		} else {
-			await undoPunch.submit({ checkin: result.value.name, device_id: DEVICE_ID })
+			await call(undoPunch, { checkin: result.value.name })
 		}
 		undoDone.value = true
 	} catch (err) {
@@ -665,17 +675,32 @@ function goOffline() {
 	reconnectTimer = setInterval(tryReconnect, RECONNECT_MS)
 }
 
-// `resource.reload()` records the error AND rethrows it, and no call site awaits
+// `resource.submit()` records the error AND rethrows it, and no call site awaits
 // it — without this wrapper a terminal running for weeks collects unhandled
 // rejections, the only forensic trail it has.
 function refresh(resource) {
-	return resource.reload().catch(goOffline)
+	return call(resource).catch(() => {
+		if (!denied.value) goOffline()
+	})
+}
+
+// Every request to the server goes through here. A refusal usually means the
+// session is gone: sign in again and repeat the request once.
+async function call(resource, params = {}) {
+	const args = { ...params, device_id: CLAIMED_DEVICE }
+	try {
+		return await resource.submit(args)
+	} catch (err) {
+		if (!isRefusal(err) || !(await regainAccess(err))) throw err
+		return await resource.submit(args)
+	}
 }
 
 // Retry with the request the kiosk needs anyway and judge it by whether it
 // returned data — no reading of status codes, which every setup uses differently.
 async function tryReconnect() {
 	await refresh(kioskConfig)
+	if (denied.value) return
 	if (kioskConfig.error) {
 		// The server answered, but not with data — after a cold start from the
 		// offline cache that is usually an expired session. A real page load lets
@@ -690,6 +715,86 @@ async function tryReconnect() {
 	scanError.value = ""
 	refresh(employees)
 	sendHeartbeat()
+}
+
+// ---- access ----
+// The server decides whether this terminal may do anything (timeclock/device_access.py).
+// A refused one stops accepting punches at once — nobody should walk away from a
+// "saved" that never arrives — but keeps what is already waiting and tries again.
+
+const DENIED_RETRY_MS = 120_000
+const deviceLogin = createResource({ url: "timeclock.api.device_login" })
+const denied = ref(false)
+let deniedTimer = null
+let signingIn = null
+
+function signIn() {
+	signingIn ||= trySignIn().finally(() => (signingIn = null))
+	return signingIn
+}
+
+async function trySignIn() {
+	try {
+		const reply = await deviceLogin.submit({ key: KEY, pending: queue.value.length })
+		window.csrf_token = reply.csrf_token
+		return true
+	} catch (err) {
+		if (isTransportError(err)) goOffline()
+		else deny(err)
+		return false
+	}
+}
+
+async function regainAccess(err) {
+	if (KEY) return signIn()
+	// without a key of its own only a page load can sign in (token or login)
+	deny(err)
+	reloadPage()
+	return false
+}
+
+function deny(err) {
+	denied.value = true
+	offline.value = false
+	clearInterval(reconnectTimer)
+	clearInterval(undoTimer)
+	screen.value = "home"
+	stopScanner()
+	if (err?.exc_type === "DeviceRefused") {
+		// no names stay behind on a tablet that is locked out
+		cachedEmployees.value = null
+		employees.data = null
+		saveEmployees(null)
+	}
+	clearInterval(deniedTimer)
+	deniedTimer = setInterval(async () => {
+		if (!KEY) return reloadPage()
+		if (await signIn()) admit()
+		else if (offline.value) admit()
+	}, DENIED_RETRY_MS)
+}
+
+// let in again — or the connection dropped meanwhile, then the offline state takes over
+function admit() {
+	clearInterval(deniedTimer)
+	denied.value = false
+	startScanner()
+	if (offline.value) return
+	refresh(kioskConfig)
+	refresh(employees)
+	sendHeartbeat()
+}
+
+async function start() {
+	if (needsLogin) {
+		const here = window.location.pathname + window.location.search
+		window.location.href = "/login?redirect-to=" + encodeURIComponent(here)
+		return
+	}
+	if (refusedToken) return deny()
+	if (needsSignIn && !(await signIn())) return
+	refresh(kioskConfig)
+	refresh(employees)
 }
 
 // at most once every five minutes, so a server that keeps refusing cannot put the
@@ -707,7 +812,7 @@ function reloadPage() {
 
 // the auto-fetched resources fail on their own, without passing through noteError
 watch([() => employees.error, () => kioskConfig.error], ([empError, configError]) => {
-	if (empError || configError) goOffline()
+	if ([empError, configError].some((err) => err && !isRefusal(err))) goOffline()
 })
 
 // ---- helpers ----
@@ -790,17 +895,18 @@ function tick() {
 		year: "numeric",
 	})
 }
+const reloadForNewKey = () => window.location.reload()
 onMounted(() => {
-	refresh(kioskConfig)
-	refresh(employees)
+	start()
 	tick()
 	clockTimer = setInterval(tick, 5_000)
 	// hourly re-sync keeps the offset fresh (drift, DST) and picks up
 	// Timeclock Settings changes without a page reload
-	resyncTimer = setInterval(() => refresh(kioskConfig), 3_600_000)
+	resyncTimer = setInterval(() => denied.value || refresh(kioskConfig), 3_600_000)
 	heartbeatTimer = setInterval(sendHeartbeat, HEARTBEAT_MS)
 	setTimeout(sendHeartbeat, 2_000)
 	startScanner()
+	window.addEventListener("hashchange", reloadForNewKey)
 	// browsers unlock audio only after a user gesture; badge-only users may never
 	// tap, so grab the very first pointer contact anywhere on the page
 	window.addEventListener("pointerdown", unlockSound, { once: true })
@@ -812,8 +918,10 @@ onUnmounted(() => {
 	clearInterval(resyncTimer)
 	clearInterval(heartbeatTimer)
 	clearInterval(reconnectTimer)
+	clearInterval(deniedTimer)
 	clearInterval(undoTimer)
 	clearTimeout(idleTimer)
+	window.removeEventListener("hashchange", reloadForNewKey)
 	window.removeEventListener("pointerdown", armIdleTimer)
 	stopScanner()
 })
