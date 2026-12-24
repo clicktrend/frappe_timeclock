@@ -36,7 +36,7 @@ def _try_token_login(token: str):
 		if frappe.session.data.get(device_access.SESSION_KEY) != device_access.key_id_of(token):
 			try:
 				device_access.sign_in(token)
-			except (device_access.DeviceRefused, frappe.TooManyRequestsError):
+			except device_access.DeviceRefused, frappe.TooManyRequestsError:
 				frappe.clear_messages()
 		return
 
