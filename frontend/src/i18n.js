@@ -38,6 +38,9 @@ export const MESSAGES = {
 		punch_queued: "Gespeichert",
 		offline_save_failed: "Konnte nicht auf dem Gerät gespeichert werden – bitte den Admin informieren.",
 		unknown_badge_offline: "Unbekanntes Badge",
+		denied_title: "Dieses Terminal ist nicht freigegeben",
+		denied_hint: "Stempeln ist hier nicht möglich. Bitte ein anderes Terminal benutzen und den Admin informieren.",
+		denied_queue: "{n} Stempel sind noch auf diesem Gerät gespeichert. Sie werden übertragen, sobald es wieder freigegeben ist.",
 	},
 	en: {
 		badge_prompt: "Please hold your badge to the camera",
@@ -73,5 +76,8 @@ export const MESSAGES = {
 		punch_queued: "Saved",
 		offline_save_failed: "Could not be stored on this device – please inform your admin.",
 		unknown_badge_offline: "Unknown badge",
+		denied_title: "This terminal is not authorized",
+		denied_hint: "Clocking in is not possible here. Please use another terminal and inform your admin.",
+		denied_queue: "{n} punches are still stored on this device. They will be sent once it is authorized again.",
 	},
 }

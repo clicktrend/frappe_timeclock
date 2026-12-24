@@ -13,6 +13,7 @@ LAST_LOG_SQL = """
 		SELECT employee, log_type, time, device_id,
 			ROW_NUMBER() OVER (PARTITION BY employee ORDER BY time DESC) AS rn
 		FROM `tabEmployee Checkin`
+		WHERE timeclock_undone_on IS NULL
 	) c ON c.employee = e.name AND c.rn = 1
 	WHERE e.status = 'Active' AND e.timeclock_enabled = 1
 """
@@ -39,7 +40,9 @@ def present_now(filters=None):
 def checkins_today(filters=None):
 	"""Number card: raw punches today (IN + OUT)."""
 	_check_admin()
-	return frappe.db.count("Employee Checkin", {"time": [">=", nowdate()]})
+	return frappe.db.count(
+		"Employee Checkin", {"time": [">=", nowdate()], "timeclock_undone_on": ["is", "not set"]}
+	)
 
 
 @frappe.whitelist()

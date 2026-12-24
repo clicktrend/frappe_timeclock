@@ -15,7 +15,6 @@ queued punch and are checked here, at sync time.
 """
 
 import hashlib
-import hmac
 import json
 import re
 from datetime import timedelta
@@ -23,7 +22,8 @@ from datetime import timedelta
 import frappe
 from frappe import _
 from frappe.utils import cint, get_datetime, get_time, getdate, now_datetime
-from frappe.utils.password import get_decrypted_password
+
+from timeclock import device_access, throttle
 
 # Status flips to Offline after this much silence (heartbeat runs every 30 s).
 ONLINE_GRACE_SECONDS = 120
@@ -94,7 +94,7 @@ def record_heartbeat(device_id: str, version: str | None, build: str | None, pen
 		doc.update(values)
 		doc.insert(ignore_permissions=True)
 
-	return {"server_time": str(now), "reload": outdated, "build": current}
+	return {"server_time": str(now), "reload": outdated}
 
 
 def _user_agent() -> str:
@@ -120,7 +120,7 @@ def check_devices():
 
 	for device in frappe.get_all(
 		"Timeclock Device",
-		fields=["name", "label", "status", "last_seen", "offline_since", "alert_sent"],
+		fields=["name", "label", "status", "last_seen", "offline_since", "alert_sent", "locked"],
 	):
 		if not device.last_seen:
 			continue
@@ -137,6 +137,7 @@ def check_devices():
 
 		if (
 			device.status == "Offline"
+			and not device.locked
 			and not device.alert_sent
 			and alert_minutes > 0
 			and recipients
@@ -204,7 +205,7 @@ def _send_recovery(device_id, label, offline_since, now):
 # ---------------------------------------------------------------------------
 
 
-def sync_punches(device_id: str, punches) -> list[dict]:
+def sync_punches(device_id: str, punches, source: str = device_access.SHARED) -> list[dict]:
 	if isinstance(punches, str):
 		punches = json.loads(punches)
 	if not isinstance(punches, list):
@@ -223,7 +224,7 @@ def sync_punches(device_id: str, punches) -> list[dict]:
 	for punch in punches:
 		frappe.db.savepoint("timeclock_punch")
 		try:
-			doc = _process_punch(punch, device_id, settings, received)
+			doc = _process_punch(punch, device_id, settings, received, source)
 		except Exception:
 			frappe.db.rollback(save_point="timeclock_punch")
 			frappe.log_error(title="Timeclock: offline punch could not be processed")
@@ -251,7 +252,7 @@ def _result(doc) -> dict:
 	}
 
 
-def _process_punch(punch: dict, device_id: str, settings, received):
+def _process_punch(punch: dict, device_id: str, settings, received, source: str):
 	client_uuid = str(punch.get("client_uuid") or "").strip()
 	if not client_uuid or len(client_uuid) > 64:
 		frappe.throw(_("Invalid punch ID"))
@@ -271,7 +272,7 @@ def _process_punch(punch: dict, device_id: str, settings, received):
 	doc.clock_synced_at = _parse_time(punch.get("clock_synced_at"))
 	doc.method = "Badge" if punch.get("method") == "Badge" else "PIN"
 
-	emp, reason = _verify_identity(punch, doc)
+	emp, reason = _verify_identity(punch, doc, source)
 	if emp:
 		doc.employee = emp.name
 		doc.employee_name = emp.employee_name
@@ -286,6 +287,8 @@ def _process_punch(punch: dict, device_id: str, settings, received):
 			reason = reason or _("Invalid log type")
 
 	reason = reason or _time_problem(doc, settings, received)
+	if not reason and device_access.taken_while_locked(device_id, doc.claimed_time):
+		reason = _("Taken while the device was locked")
 	if not reason and doc.employee:
 		reason = _possible_duplicate(doc)
 
@@ -300,7 +303,7 @@ def _process_punch(punch: dict, device_id: str, settings, received):
 	return doc
 
 
-def _verify_identity(punch: dict, doc):
+def _verify_identity(punch: dict, doc, source: str):
 	"""Returns (employee row or None, quarantine reason or None)."""
 	fields = ["name", "employee_name", "status", "timeclock_enabled"]
 	if doc.method == "Badge":
@@ -315,12 +318,7 @@ def _verify_identity(punch: dict, doc):
 	emp = employee and frappe.db.get_value("Employee", employee, fields, as_dict=True)
 	if not emp:
 		return None, _("Unknown employee")
-	stored_pin = get_decrypted_password("Employee", emp.name, "timeclock_pin", raise_exception=False)
-	if not stored_pin:
-		return emp, _("No PIN is set for this employee. Please contact HR.")
-	if not hmac.compare_digest(str(stored_pin), str(punch.get("pin") or "")):
-		return emp, _("Wrong PIN")
-	return emp, None
+	return emp, throttle.pin_problem(emp.name, punch.get("pin"), source)
 
 
 def _log_type(punch: dict, doc, emp) -> str | None:
@@ -330,7 +328,11 @@ def _log_type(punch: dict, doc, emp) -> str | None:
 	# which also covers punches other kiosks booked in the meantime.
 	last = frappe.db.get_value(
 		"Employee Checkin",
-		{"employee": emp.name, "time": ("<", doc.claimed_time)},
+		{
+			"employee": emp.name,
+			"time": ("<", doc.claimed_time),
+			"timeclock_undone_on": ("is", "not set"),
+		},
 		"log_type",
 		order_by="time desc",
 	)
@@ -360,6 +362,7 @@ def _possible_duplicate(doc) -> str | None:
 			"employee": doc.employee,
 			"log_type": doc.log_type,
 			"time": ("between", [claimed - window, claimed + window]),
+			"timeclock_undone_on": ("is", "not set"),
 		},
 		"name",
 	)
@@ -433,6 +436,38 @@ def discard_quarantined(name: str):
 	note = _("Discarded by {0}. Original reason: {1}").format(frappe.session.user, doc.reason)
 	doc.db_set({"status": "Discarded", "reason": note})
 	return doc.status
+
+
+def notify_undo_after_attendance(checkin, attendance: str):
+	recipients = _recipients(frappe.get_cached_doc("Timeclock Settings"))
+	if not recipients:
+		return
+	_sendmail(
+		recipients=recipients,
+		subject=_("Time clock: punch undone after its attendance was marked"),
+		message=_(
+			"The punch {0} of {1} was undone at the time clock, but the attendance {2} that includes it could "
+			"not be cancelled. Please correct it by hand."
+		).format(
+			checkin.name, frappe.utils.escape_html(checkin.employee_name or checkin.employee), attendance
+		),
+	)
+
+
+def notify_guessing(source: str):
+	"""Job queued by throttle.pin_problem, once per window."""
+	recipients = _recipients(frappe.get_cached_doc("Timeclock Settings"))
+	if not recipients:
+		return
+	title = _("shared access") if source == device_access.SHARED else source
+	_sendmail(
+		recipients=recipients,
+		subject=_("Time clock: many wrong PINs at {0}").format(title),
+		message=_(
+			"PIN entry at {0} is paused for up to an hour because of too many wrong PINs. Badges keep "
+			"working. If nobody can explain it, lock the device."
+		).format(frappe.bold(frappe.utils.escape_html(title))),
+	)
 
 
 def _notify_attendance_conflicts(docs, settings):

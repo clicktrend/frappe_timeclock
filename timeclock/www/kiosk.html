@@ -3,6 +3,8 @@
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+		<!-- the start URL may carry an access token: never repeat it in the Referer -->
+		<meta name="referrer" content="origin" />
 		<meta name="theme-color" content="#0f1115" />
 		<title>Timeclock</title>
 		<!-- dark before the bundle loads — no white flash on the wall terminal -->
@@ -12,8 +14,8 @@
 		<script>
 			window.csrf_token = "{{ csrf_token }}";
 		</script>
-		<script type="module" crossorigin src="/assets/timeclock/frontend/assets/index-Bezv1EmF.js"></script>
-		<link rel="stylesheet" crossorigin href="/assets/timeclock/frontend/assets/index-ow7GlyNU.css">
+		<script type="module" crossorigin src="/assets/timeclock/frontend/assets/index-B8WN04QQ.js"></script>
+		<link rel="stylesheet" crossorigin href="/assets/timeclock/frontend/assets/index-DAes4AGN.css">
 	</head>
 	<body>
 		<div id="app"></div>

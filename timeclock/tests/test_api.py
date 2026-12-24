@@ -111,6 +111,7 @@ class TestTimeclockApi(IntegrationTestCase):
 		self.assertNotIn(self.emp_disabled.name, names)
 
 	def test_grid_suggests_direction_from_last_log(self):
+		frappe.db.set_single_value("Timeclock Settings", "show_presence", 1)
 		self._punch(log_type="IN")
 		entry = next(e for e in api.get_kiosk_employees() if e["name"] == self.emp.name)
 		self.assertEqual(entry["last_log_type"], "IN")
@@ -121,8 +122,8 @@ class TestTimeclockApi(IntegrationTestCase):
 	def test_punch_creates_checkin(self):
 		result = self._punch(log_type="IN")
 		self.assertEqual(result["log_type"], "IN")
-		self.assertEqual(result["employee"], self.emp.name)
-		device = frappe.db.get_value("Employee Checkin", result["name"], "device_id")
+		employee, device = frappe.db.get_value("Employee Checkin", result["name"], ["employee", "device_id"])
+		self.assertEqual(employee, self.emp.name)
 		self.assertEqual(device, "test-kiosk")
 
 	def test_punch_wrong_pin_rejected(self):
@@ -168,10 +169,11 @@ class TestTimeclockApi(IntegrationTestCase):
 
 	# ---- undo ----
 
-	def test_undo_deletes_recent_punch_from_same_device(self):
+	def test_undo_takes_recent_punch_from_same_device_out(self):
 		result = self._punch()
 		api.undo_punch(checkin=result["name"], device_id="test-kiosk")
-		self.assertFalse(frappe.db.exists("Employee Checkin", result["name"]))
+		# the punch stays as a trace, HRMS skips it (more in test_device_access)
+		self.assertTrue(frappe.db.get_value("Employee Checkin", result["name"], "skip_auto_attendance"))
 
 	def test_undo_from_other_device_rejected(self):
 		result = self._punch()

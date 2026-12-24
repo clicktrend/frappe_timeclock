@@ -58,7 +58,8 @@ class TestOfflinePunches(IntegrationTestCase):
 		return punch
 
 	def _sync(self, *punches):
-		return api.sync_offline_punches(device_id=DEVICE, punches=list(punches))
+		# the kiosk itself only hears "Received" (test_device_access) — here the judgement counts
+		return offline.sync_punches(DEVICE, list(punches))
 
 	def _queued(self, result):
 		return frappe.get_doc("Timeclock Queued Punch", result["name"])

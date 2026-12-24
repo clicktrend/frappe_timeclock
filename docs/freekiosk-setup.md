@@ -103,14 +103,16 @@ Once kiosk mode runs, the system settings are locked away — do this first:
 1. Open FreeKiosk → initial setup
 2. Set the **admin PIN** (4–6 digits — this is your only way back in:
    tap the bottom-right corner **5×**, then enter the PIN)
-3. Mode **Website/URL**, target URL = the kiosk auto-login URL:
+3. Mode **Website/URL**, target URL = the start URL of this device:
 
    ```
-   https://your-site/kiosk?device=front-door-1&token=<your token>
+   https://your-site/kiosk#key=<key of this device>
    ```
 
-   (Token: *Timeclock Settings → Kiosk Auto-Login* — see the
-   [README](../README.md#setup). Tip: instead of typing 40+ cryptic characters
+   (*Kiosk Devices → your device → Create Key* shows it once — see the
+   [README](../README.md#device-keys). If the kiosk opens but asks for a login,
+   the browser dropped the part after `#`: use
+   `https://your-site/kiosk?token=<key of this device>` instead. Tip: instead of typing 40+ cryptic characters
    on the on-screen keyboard, focus the URL field and inject the string from
    the computer: `adb shell input text 'https://…'`.)
 
@@ -123,6 +125,7 @@ Once kiosk mode runs, the system settings are locked away — do this first:
 - Badge scan → punch confirmation + sound
 - PIN path: "Clock in without badge" → employee → PIN
 - Reboot the tablet → FreeKiosk starts automatically back into the kiosk
+- *Kiosk Devices* shows the device with *Own Key* and *Online*
 
 ## Leaving kiosk mode / undoing Device Owner
 
