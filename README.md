@@ -194,6 +194,8 @@ npm run dev
 
 Python code is formatted with `ruff` (tabs, line length 110, Frappe conventions). Backend tests: `bench --site yoursite run-tests --app timeclock`. CI (GitHub Actions) runs lint, the frontend build and the server tests against Frappe v16 + HRMS.
 
+The tests create their own employees. An app that demands more of an Employee can complete them through the hook `timeclock_test_employee = "my_app.module.function"` (the function gets the unsaved document). Without it, the affected test classes are skipped with the reason.
+
 The kiosk UI ships in German and English — switch via *Timeclock Settings → Kiosk Language*. Backend error messages follow the kiosk user's language (German translations included).
 
 ## Scope and limitations

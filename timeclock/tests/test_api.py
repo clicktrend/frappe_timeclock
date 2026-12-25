@@ -2,6 +2,7 @@
 # For license information, please see license.txt
 
 from datetime import timedelta
+from unittest import SkipTest
 from unittest.mock import patch
 
 import frappe
@@ -49,7 +50,18 @@ def _make_employee(first_name, enabled=True, pin=None):
 	)
 	if pin:
 		emp.timeclock_pin = pin
-	emp.insert(ignore_permissions=True)
+	# the one place where another app adds what it demands of an Employee
+	for method in frappe.get_hooks("timeclock_test_employee"):
+		frappe.get_attr(method)(emp)
+	try:
+		emp.insert(ignore_permissions=True)
+	except frappe.ValidationError as error:
+		reason = (
+			f"This site asks more of an Employee than the tests provide: {error} "
+			"Add it through the hook timeclock_test_employee."
+		)
+		print(reason)  # frappe's test runner does not show the reason of a skip
+		raise SkipTest(reason) from error
 	return emp
 
 

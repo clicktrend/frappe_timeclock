@@ -1,5 +1,6 @@
 import frappe
 from frappe import _
+from frappe.core.doctype.user_permission.user_permission import get_user_permissions
 from frappe.utils import getdate, nowdate
 
 from timeclock.permissions import has_app_permission
@@ -24,8 +25,22 @@ def _check_admin():
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
 
 
+def _readable_employees() -> list[str]:
+	"""The employees the signed-in account may read; the board shows no others."""
+	if (
+		not frappe.has_permission("Employee")
+		and "System Manager" in frappe.get_roles()
+		and not {"Employee", "Company"} & set(get_user_permissions())
+	):
+		# ERPNext grants System Manager nothing on Employee, the board was always complete for it
+		return frappe.get_all("Employee", pluck="name")
+	return frappe.get_list("Employee", pluck="name", limit_page_length=0)
+
+
 def _last_logs():
-	return frappe.db.sql(LAST_LOG_SQL, as_dict=True)
+	frappe.has_permission("Employee Checkin", throw=True)
+	readable = set(_readable_employees())
+	return [row for row in frappe.db.sql(LAST_LOG_SQL, as_dict=True) if row.name in readable]
 
 
 @frappe.whitelist()
@@ -40,8 +55,14 @@ def present_now(filters=None):
 def checkins_today(filters=None):
 	"""Number card: raw punches today (IN + OUT)."""
 	_check_admin()
+	frappe.has_permission("Employee Checkin", throw=True)
 	return frappe.db.count(
-		"Employee Checkin", {"time": [">=", nowdate()], "timeclock_undone_on": ["is", "not set"]}
+		"Employee Checkin",
+		{
+			"employee": ["in", _readable_employees()],
+			"time": [">=", nowdate()],
+			"timeclock_undone_on": ["is", "not set"],
+		},
 	)
 
 
@@ -58,9 +79,15 @@ def missing_out(filters=None):
 def absent_today(filters=None):
 	"""Number card: today's Attendance records marked Absent."""
 	_check_admin()
+	frappe.has_permission("Attendance", throw=True)
 	return frappe.db.count(
 		"Attendance",
-		{"attendance_date": nowdate(), "status": "Absent", "docstatus": ["<", 2]},
+		{
+			"employee": ["in", _readable_employees()],
+			"attendance_date": nowdate(),
+			"status": "Absent",
+			"docstatus": ["<", 2],
+		},
 	)
 
 
