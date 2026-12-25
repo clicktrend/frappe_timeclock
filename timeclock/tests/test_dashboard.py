@@ -140,8 +140,8 @@ class TestDashboardRights(IntegrationTestCase):
 		company = frappe.get_doc(
 			{
 				"doctype": "Company",
-				"company_name": "Timeclock Board Co",
-				"abbr": "TBC",
+				"company_name": "Timeclock Board Test Co",
+				"abbr": "TCBT",
 				"default_currency": "EUR",
 				"country": "Germany",
 			}
