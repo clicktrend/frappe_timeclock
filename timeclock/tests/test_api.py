@@ -56,10 +56,12 @@ def _make_employee(first_name, enabled=True, pin=None):
 	try:
 		emp.insert(ignore_permissions=True)
 	except frappe.ValidationError as error:
-		raise SkipTest(
+		reason = (
 			f"This site asks more of an Employee than the tests provide: {error} "
 			"Add it through the hook timeclock_test_employee."
-		) from error
+		)
+		print(reason)  # frappe's test runner does not show the reason of a skip
+		raise SkipTest(reason) from error
 	return emp
 
 

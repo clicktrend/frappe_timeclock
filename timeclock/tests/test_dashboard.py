@@ -7,6 +7,7 @@ Role permissions are changed here the way a site or another app does it: in the 
 Permission Manager and with User Permissions."""
 
 import random
+from unittest import SkipTest
 
 import frappe
 from frappe.permissions import add_permission, add_user_permission, update_permission_property
@@ -24,6 +25,16 @@ FIGURES = ("present_now", "checkins_today", "missing_out", "absent_today")
 
 
 class TestDashboardRights(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		conditions = frappe.get_hooks("permission_query_conditions")
+		for doctype in ("Employee", "Employee Checkin", "Attendance"):
+			if conditions.get(doctype) or frappe.db.exists("Custom DocPerm", {"parent": doctype}):
+				reason = f"These tests assume the standard rights on {doctype}, this site has its own."
+				print(reason)
+				raise SkipTest(reason)
+
 	def setUp(self):
 		frappe.set_user("Administrator")
 		# three employees of one company, each present, one forgotten and one absent
