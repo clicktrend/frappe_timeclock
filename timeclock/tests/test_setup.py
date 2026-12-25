@@ -28,7 +28,7 @@ class TestEmployeeSetup(IntegrationTestCase):
 
 		def with_hook(hook=None, *args, **kwargs):
 			if hook == HOOK:
-				return [f"{__name__}.complete_employee"]
+				return [*get_hooks(hook, *args, **kwargs), f"{__name__}.complete_employee"]
 			return get_hooks(hook, *args, **kwargs)
 
 		with patch("frappe.get_hooks", side_effect=with_hook):
