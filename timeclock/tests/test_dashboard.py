@@ -30,7 +30,8 @@ class TestDashboardRights(IntegrationTestCase):
 		super().setUpClass()
 		conditions = frappe.get_hooks("permission_query_conditions")
 		for doctype in ("Employee", "Employee Checkin", "Attendance"):
-			if conditions.get(doctype) or frappe.db.exists("Custom DocPerm", {"parent": doctype}):
+			readers = {p.role for p in frappe.get_meta(doctype).permissions if p.read}
+			if conditions.get(doctype) or "HR Manager" not in readers:
 				reason = f"These tests assume the standard rights on {doctype}, this site has its own."
 				print(reason)
 				raise SkipTest(reason)
